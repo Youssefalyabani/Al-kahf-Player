@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>الكهف — Al-Kahf Player</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Sans+JP:wght@300;400;500;700&family=Noto+Naskh+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0a1614">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Al-Kahf">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{
+    --bg-1:#0a1614;
+    --bg-2:#0f2320;
+    --ink:#ece4d3;
+    --ink-dim:#a9a08c;
+    --gold:#c9a15c;
+    --gold-soft:#8f7548;
+    --teal:#3a6b65;
+    --amber:#b5651d;
+    --line:rgba(201,161,92,0.18);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none;}
+  html,body{
+    height:100%; margin:0; padding:0; overflow:hidden;
+    background:
+      radial-gradient(ellipse at 50% 15%, rgba(201,161,92,0.10), transparent 55%),
+      radial-gradient(ellipse at 50% 100%, rgba(58,107,101,0.25), transparent 60%),
+      linear-gradient(180deg, var(--bg-1) 0%, var(--bg-2) 100%);
+    color:var(--ink);
+    font-family:'Noto Sans JP', sans-serif;
+    touch-action:none;
+  }
+  #app{ position:relative; width:100%; height:100%; display:flex; flex-direction:column; }
+
+  /* ---------- toolbar ---------- */
+  #toolbar{
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;
+    padding:14px 16px 6px; gap:6px 0; z-index:20;
+  }
+  .tbtn{
+    background:rgba(236,228,211,0.05);
+    border:1px solid var(--line);
+    color:var(--ink-dim);
+    border-radius:18px;
+    padding:7px 11px;
+    font-size:11.5px;
+    letter-spacing:.02em;
+    display:flex; align-items:center; gap:6px;
+    transition:all .25s ease;
+    white-space:nowrap;
+  }
+  .tbtn.active{
+    color:#1a1210;
+    background:linear-gradient(135deg, var(--gold), #e0bd7e);
+    border-color:transparent;
+    box-shadow:0 2px 14px rgba(201,161,92,0.35);
+  }
+  .tbtn svg{ width:14px; height:14px; }
+
+  /* ---------- center display ---------- */
+  #stage{
+    flex:1; display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start;
+    gap:2px; padding:0 0 4px; position:relative; min-height:0;
+  }
+
+  /* compact header: surah name / status line / big now-playing number, all in ~2 lines */
+  #header{ padding:0 20px; text-align:center; flex:0 0 auto; }
+  #header-top{
+    display:flex; justify-content:center; align-items:baseline; gap:8px; flex-wrap:wrap;
+  }
+  #surah-arabic-mini{ font-family:'Noto Naskh Arabic','Amiri',serif; font-size:14px; color:var(--gold); opacity:.8; }
+  #status-line{ font-size:10.5px; color:var(--ink-dim); letter-spacing:.03em; }
+  #status-line b{ color:var(--gold); font-weight:600; }
+  #status-line .chip{ color:var(--gold); }
+
+  #now-playing{ display:flex; align-items:baseline; justify-content:center; gap:8px; margin-top:0; }
+  #now-playing-num{
+    font-family:'Amiri', serif; font-weight:700; font-size:42px; line-height:1; color:var(--ink);
+    text-shadow:0 0 20px rgba(201,161,92,0.25); transition:opacity .12s ease;
+  }
+  #now-playing-range{ font-size:11px; color:var(--gold-soft); letter-spacing:.02em; }
+  #now-playing-range b{ color:var(--gold); font-weight:700; }
+
+  /* ---------- full-surah scrollable text view ---------- */
+  #text-panel{
+    flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; touch-action:pan-y;
+    padding:14px 18px 30px; display:flex; flex-direction:column; gap:2px;
+  }
+  .ayah-block{
+    display:flex; flex-direction:column; gap:8px; padding:14px 10px; border-radius:14px;
+    border-bottom:1px solid var(--line); transition:background .3s ease;
+  }
+  .ayah-block.current{
+    background:linear-gradient(180deg, rgba(201,161,92,0.13), rgba(201,161,92,0.04));
+    border-bottom-color:transparent; box-shadow:inset 3px 0 0 var(--gold);
+  }
+  .ayah-num-badge{
+    align-self:flex-end; font-family:'Amiri',serif; font-size:11px; color:var(--gold-soft);
+    background:rgba(201,161,92,0.10); border:1px solid var(--line); border-radius:8px;
+    padding:2px 7px; margin-bottom:2px;
+  }
+  .ayah-block.current .ayah-num-badge{ color:#1a1210; background:var(--gold); border-color:transparent; }
+  .arabic-words{
+    direction:rtl; display:flex; flex-wrap:wrap; align-content:flex-start;
+    gap:14px 8px; justify-content:flex-start;
+  }
+  .word-block{ display:flex; flex-direction:column; align-items:center; min-width:26px; padding-bottom:5px; border-bottom:1px solid var(--line); }
+  .word-ar{ font-family:'Amiri', serif; font-size:25px; line-height:1.8; color:var(--ink); white-space:nowrap; }
+  .word-en{ font-size:8.5px; color:var(--ink-dim); margin-top:1px; text-align:center; white-space:nowrap; letter-spacing:.01em; }
+  .ja-label{ font-size:9px; color:var(--gold-soft); letter-spacing:.08em; text-transform:uppercase; margin-bottom:3px; }
+  .translation-ja{
+    font-size:12.5px; color:var(--ink-dim); line-height:1.75; border-top:1px solid var(--line);
+    padding-top:8px; direction:ltr; text-align:left;
+  }
+  .translation-ja p{ margin:0; }
+  .text-note{ font-size:12px; color:var(--ink-dim); opacity:.7; }
+
+  #follow-btn{
+    position:absolute; left:50%; bottom:104px; transform:translateX(-50%); z-index:12;
+    display:none; align-items:center; gap:6px;
+    background:linear-gradient(135deg, var(--gold), #e0bd7e); color:#1a1210;
+    border:none; border-radius:20px; padding:9px 15px; font-size:11.5px; font-weight:700;
+    box-shadow:0 4px 16px rgba(201,161,92,0.4); white-space:nowrap;
+  }
+  #follow-btn.show{ display:flex; }
+
+  /* tajweed rule colors (covers both long-form and short-form class names) */
+  tajweed.ham_wasl, tajweed.hamza_wasl, tajweed.silent, tajweed.slnt, tajweed.laam_shamsiyah{ color:#AAAAAA; }
+  tajweed.madda_normal{ color:#537FFF; }
+  tajweed.madda_permissible{ color:#4050FF; }
+  tajweed.madda_necessary{ color:#000EBC; }
+  tajweed.madda_obligatory{ color:#2144C1; }
+  tajweed.qalaqah, tajweed.qlq{ color:#DD0008; }
+  tajweed.ikhafa_shafawi, tajweed.ikhf_shfw{ color:#D500B7; }
+  tajweed.ikhafa, tajweed.ikhf{ color:#9400A8; }
+  tajweed.idgham_shafawi, tajweed.idghm_shfw{ color:#58B800; }
+  tajweed.iqlab, tajweed.iqlb{ color:#26BFFD; }
+  tajweed.idgham_ghunnah, tajweed.idgh_ghn{ color:#169777; }
+  tajweed.idgham_wo_ghunnah, tajweed.idgh_w_ghn{ color:#169200; }
+  tajweed.idgham_mutajanisayn, tajweed.idgham_mutaqaribayn, tajweed.idgh_mus{ color:#A1A1A1; }
+  tajweed.ghunnah, tajweed.ghn{ color:#FF7E1E; }
+  span.end{ display:none; }
+
+  /* footer: ayah-repeat (bottom-left) / play (center) / section-repeat (bottom-right) */
+  #footer{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:4px 16px 0; flex:0 0 auto; }
+  .repeat-btn{
+    display:flex; flex-direction:column; align-items:center; gap:5px;
+    background:rgba(236,228,211,0.05); border:1px solid var(--line); border-radius:14px;
+    padding:8px 11px; min-width:64px; transition:background .2s ease;
+  }
+  .repeat-btn:active{ background:rgba(201,161,92,0.16); }
+  .repeat-tag{ font-size:9px; color:var(--ink-dim); opacity:.55; letter-spacing:.05em; text-transform:uppercase; }
+  .rdot{ width:6px; height:6px; border-radius:50%; background:rgba(236,228,211,0.15); transition:all .2s ease;}
+  .rdot.done{ background:var(--gold); box-shadow:0 0 8px rgba(201,161,92,0.6);}
+  .rdot.section.done{ background:var(--teal); box-shadow:0 0 8px rgba(58,107,101,0.7);}
+  .rdot-infinity{ color:var(--gold); font-size:15px; line-height:1; text-shadow:0 0 8px rgba(201,161,92,0.5); }
+  .rdot-infinity.section{ color:var(--teal); text-shadow:0 0 8px rgba(58,107,101,0.6); }
+  #repeat-label, #section-repeat-label{ font-size:10.5px; color:var(--ink-dim); margin-left:2px; letter-spacing:.05em; }
+
+  /* play state icon */
+  #play-indicator{
+    width:40px; height:40px; border-radius:50%;
+    border:1px solid var(--line); display:flex; align-items:center; justify-content:center;
+    transition:all .25s ease; flex:0 0 auto;
+  }
+  #play-indicator.playing{ border-color:var(--gold); }
+  #play-indicator svg{ width:16px; height:16px; fill:var(--ink); }
+  #play-indicator.playing svg{ fill:var(--gold); }
+
+  /* ---------- tick bar (surah progress) ---------- */
+  #tickwrap{ padding:4px 20px 2px; flex:0 0 auto; }
+  #ticks{ display:flex; gap:1.4px; align-items:flex-end; height:14px; }
+  .tick{ flex:1; background:rgba(236,228,211,0.10); border-radius:1px; height:4px; transition:all .2s ease; }
+  .tick.in-range{ background:var(--teal); height:8px; }
+  .tick.current{ background:var(--gold); height:14px; box-shadow:0 0 6px rgba(201,161,92,0.7); }
+  .tick.out-of-scope{ opacity:.28; }
+  #tick-labels{ display:flex; justify-content:space-between; font-size:9px; color:var(--ink-dim); margin-top:2px; padding:0 1px; }
+
+  /* ---------- gesture flash feedback ---------- */
+  #flash{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    pointer-events:none; z-index:15;
+  }
+  #flash svg{ width:64px; height:64px; opacity:0; fill:var(--gold); }
+  #flash.show svg{ animation:flashpop .5s ease forwards; }
+  @keyframes flashpop{
+    0%{ opacity:0; transform:scale(0.6);}
+    30%{ opacity:.85; transform:scale(1.05);}
+    100%{ opacity:0; transform:scale(1.25);}
+  }
+  #toast{
+    position:absolute; bottom:96px; left:50%; transform:translateX(-50%) translateY(10px);
+    background:rgba(15,35,32,0.95); border:1px solid var(--line); color:var(--ink);
+    padding:9px 16px; border-radius:10px; font-size:12.5px;
+    opacity:0; transition:all .3s ease; pointer-events:none; z-index:25; white-space:nowrap;
+  }
+  #toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+  /* ---------- tutorial overlay ---------- */
+  #overlay{
+    position:absolute; inset:0; background:rgba(8,16,15,0.96);
+    display:flex; flex-direction:column; justify-content:center; align-items:center;
+    padding:32px 26px; z-index:50; text-align:center;
+  }
+  #overlay h1{ font-family:'Amiri',serif; color:var(--gold); font-size:26px; margin:0 0 4px; }
+  #overlay .arabic{ font-family:'Noto Naskh Arabic',serif; font-size:20px; color:var(--ink-dim); margin-bottom:26px; }
+  .guide-item{ display:flex; gap:14px; align-items:flex-start; max-width:320px; margin-bottom:18px; text-align:left; }
+  .guide-icon{ width:34px; height:34px; flex:0 0 34px; border-radius:10px; background:rgba(201,161,92,0.12); display:flex; align-items:center; justify-content:center; color:var(--gold); font-size:16px; }
+  .guide-text b{ display:block; font-size:13.5px; color:var(--ink); margin-bottom:2px; }
+  .guide-text span{ font-size:12px; color:var(--ink-dim); line-height:1.6; }
+  .guide-special{ border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-top:6px; max-width:320px; text-align:left; background:rgba(201,161,92,0.04); }
+  .guide-special b{ color:var(--gold); font-size:13.5px; display:block; margin-bottom:6px; }
+  .guide-special span{ font-size:12px; color:var(--ink-dim); line-height:1.7; }
+  #start-btn{
+    margin-top:26px; background:linear-gradient(135deg, var(--gold), #e0bd7e); color:#1a1210;
+    border:none; padding:13px 38px; border-radius:24px; font-size:14px; font-weight:700;
+    letter-spacing:.03em; box-shadow:0 4px 20px rgba(201,161,92,0.3);
+  }
+
+  /* ---------- toolbar right group / badge ---------- */
+  #toolbar-right{ display:flex; gap:8px; align-items:center; }
+  #toolbar-left{ display:flex; gap:8px; align-items:center; }
+  .tbtn{ position:relative; }
+  .badge{
+    position:absolute; top:-6px; right:-6px; background:var(--amber); color:#1a1210;
+    font-size:9.5px; font-weight:700; border-radius:9px; padding:1px 5px; min-width:14px; text-align:center;
+    line-height:14px;
+  }
+  .badge.full{ background:var(--gold); }
+
+  /* ---------- download panel ---------- */
+  #dl-panel{
+    position:absolute; inset:0; background:rgba(8,16,15,0.97);
+    display:none; flex-direction:column; padding:26px 24px; z-index:60;
+  }
+  #dl-panel.show{ display:flex; }
+  #dl-panel h2{ font-family:'Amiri',serif; color:var(--gold); font-size:22px; margin:6px 0 4px; }
+  #dl-panel .dl-desc{ font-size:12px; color:var(--ink-dim); line-height:1.7; margin-bottom:22px; }
+  #dl-close{ align-self:flex-end; background:none; border:none; color:var(--ink-dim); font-size:20px; padding:4px; }
+  #dl-stats{ display:flex; align-items:baseline; gap:8px; margin-bottom:10px; }
+  #dl-count{ font-size:32px; font-weight:700; color:var(--ink); font-family:'Amiri',serif; }
+  #dl-count-total{ font-size:14px; color:var(--ink-dim); }
+  #dl-bar-track{ width:100%; height:6px; border-radius:3px; background:rgba(236,228,211,0.10); overflow:hidden; margin-bottom:6px;}
+  #dl-bar-fill{ height:100%; width:0%; background:linear-gradient(90deg, var(--teal), var(--gold)); transition:width .2s ease; }
+  #dl-current{ font-size:11.5px; color:var(--ink-dim); min-height:16px; margin-bottom:20px; }
+  .dl-btn-row{ display:flex; gap:10px; margin-top:auto; flex-wrap:wrap; }
+  .dl-action{
+    flex:1; min-width:120px; padding:13px 10px; border-radius:14px; font-size:13px; font-weight:700;
+    border:1px solid var(--line); background:rgba(236,228,211,0.05); color:var(--ink);
+  }
+  .dl-action.primary{
+    background:linear-gradient(135deg, var(--gold), #e0bd7e); color:#1a1210; border:none;
+    box-shadow:0 4px 16px rgba(201,161,92,0.3);
+  }
+  .dl-action.danger{ color:#d98a5f; border-color:rgba(217,138,95,0.3); }
+  .dl-action:disabled{ opacity:.4; }
+
+  /* ---------- advanced settings panel ---------- */
+  #settings-panel{
+    position:absolute; inset:0; background:rgba(8,16,15,0.97);
+    display:none; flex-direction:column; padding:26px 24px; z-index:60; overflow-y:auto;
+  }
+  #settings-panel.show{ display:flex; }
+  #settings-panel h2{ font-family:'Amiri',serif; color:var(--gold); font-size:22px; margin:6px 0 4px; }
+  #settings-panel .settings-desc{ font-size:12px; color:var(--ink-dim); line-height:1.7; margin-bottom:22px; }
+  #settings-close{ align-self:flex-end; background:none; border:none; color:var(--ink-dim); font-size:20px; padding:4px; }
+  .settings-group{ margin-bottom:22px; }
+  .settings-group > label{ display:block; font-size:11.5px; color:var(--gold-soft); letter-spacing:.06em; margin-bottom:9px; text-transform:uppercase; }
+  .stepper{ display:flex; align-items:center; gap:14px; }
+  .step-btn{
+    width:40px; height:40px; border-radius:12px; border:1px solid var(--line);
+    background:rgba(236,228,211,0.05); color:var(--ink); font-size:18px; flex:0 0 auto;
+  }
+  .step-btn:active{ background:rgba(201,161,92,0.18); }
+  .stepper-val{ font-family:'Amiri',serif; font-size:26px; font-weight:700; color:var(--ink); min-width:52px; text-align:center; }
+  .mode-toggle-row{ display:flex; gap:10px; }
+  .mode-opt{
+    flex:1; padding:12px 8px; border-radius:14px; font-size:12.5px; font-weight:600;
+    border:1px solid var(--line); background:rgba(236,228,211,0.05); color:var(--ink-dim);
+  }
+  .mode-opt.active{
+    background:linear-gradient(135deg, var(--gold), #e0bd7e); color:#1a1210; border-color:transparent;
+    box-shadow:0 3px 14px rgba(201,161,92,0.3);
+  }
+  #settings-range-note{ font-size:11.5px; color:var(--ink-dim); line-height:1.6; margin-top:2px; }
+  #settings-range-note b{ color:var(--gold); }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="toolbar">
+    <div id="toolbar-left">
+      <button class="tbtn" id="info-btn">? ヘルプ</button>
+      <button class="tbtn" id="settings-btn">⚙ 詳細</button>
+    </div>
+    <div id="toolbar-right">
+      <button class="tbtn" id="mode-btn">
+        <span id="mode-btn-label">通常再生</span>
+      </button>
+      <button class="tbtn" id="dl-btn">
+        <span id="dl-btn-label">保存</span>
+        <span class="badge" id="dl-badge" style="display:none;">0</span>
+      </button>
+    </div>
+  </div>
+
+  <div id="stage">
+    <div id="flash"><svg id="flash-icon" viewBox="0 0 24 24"></svg></div>
+    <div id="toast"></div>
+
+    <div id="header">
+      <div id="header-top">
+        <span id="surah-arabic-mini">سورة الكهف · Al-Kahf</span>
+        <span id="status-line"></span>
+      </div>
+      <div id="now-playing">
+        <span id="now-playing-num">1</span>
+        <span id="now-playing-range">&nbsp;</span>
+      </div>
+    </div>
+
+    <div id="text-panel"><span class="text-note">読み込み中…</span></div>
+    <button id="follow-btn">▾ 再生中のアーヤへ</button>
+
+    <div id="footer">
+      <button id="ayah-repeat-btn" class="repeat-btn">
+        <span class="repeat-tag">アーヤ</span>
+        <span id="repeat-label">0/1</span>
+        <div id="dots"></div>
+      </button>
+      <div id="play-indicator">
+        <svg id="play-icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+      </div>
+      <button id="section-repeat-btn" class="repeat-btn">
+        <span class="repeat-tag">区間</span>
+        <span id="section-repeat-label">0/1</span>
+        <div id="section-dots"></div>
+      </button>
+    </div>
+  </div>
+
+  <div id="tickwrap">
+    <div id="ticks"></div>
+    <div id="tick-labels"><span>1</span><span>55</span><span>110</span></div>
+  </div>
+
+  <div id="overlay">
+    <h1>Al-Kahf Player</h1>
+    <div class="arabic">سورة الكهف — الحصري</div>
+
+    <div class="guide-item">
+      <div class="guide-icon">↔︎</div>
+      <div class="guide-text"><b>左右スワイプ</b><span>次のアーヤ / 前のアーヤへ移動します。</span></div>
+    </div>
+    <div class="guide-item">
+      <div class="guide-icon">↕︎</div>
+      <div class="guide-text"><b>上下スワイプ</b><span>リピート回数を 1・2・5・10・無限 の段階で切り替えます。</span></div>
+    </div>
+    <div class="guide-item">
+      <div class="guide-icon">●</div>
+      <div class="guide-text"><b>タップ / 長押し</b><span>タップで再生・一時停止。長押しで「区間」全体のリピート回数（1・2・5・10・無限）を切替えます。</span></div>
+    </div>
+
+    <div class="guide-item">
+      <div class="guide-icon">⇩</div>
+      <div class="guide-text"><b>右上「保存」ボタン</b><span>アーヤを端末のブラウザ内に保存し、通信なしのオフライン再生に切替えます。</span></div>
+    </div>
+
+    <div class="guide-special">
+      <b>逆行モード（末尾から積み上げ再生）</b>
+      <span>
+        右上のボタンで切替。110節を再生 → 終わったら109・110 → 終わったら108・109・110…と、末尾から1節ずつ遡りながら、それより後ろの節も一緒に再生し続けます。すでに覚えた「後ろ」の節が毎回セットで流れるので、新しい節を1つ覚えるたびに定着を確認できる、後ろから暗記する方法に向いた再生方式です。
+      </span>
+    </div>
+
+    <button id="start-btn">はじめる</button>
+  </div>
+
+  <div id="dl-panel">
+    <button id="dl-close">×</button>
+    <h2>オフライン保存</h2>
+    <div class="dl-desc">
+      アーヤをこの端末のブラウザ内に保存すると、通信なしでも再生できます（everyayah.comへの都度アクセスが不要になります）。保存はこのアプリ専用の領域に置かれるため、端末の「ファイル」アプリには出てきませんが、次回このアプリを開いた時も保存済みの節はそのまま使えます。
+    </div>
+    <div id="dl-stats">
+      <div id="dl-count">0</div>
+      <div id="dl-count-total">/ 110 節を保存済み</div>
+    </div>
+    <div id="dl-bar-track"><div id="dl-bar-fill"></div></div>
+    <div id="dl-current">&nbsp;</div>
+    <div class="dl-btn-row">
+      <button class="dl-action primary" id="dl-start">全アーヤを保存</button>
+      <button class="dl-action" id="dl-cancel" style="display:none;">キャンセル</button>
+      <button class="dl-action danger" id="dl-clear">保存を削除</button>
+    </div>
+  </div>
+
+  <div id="settings-panel">
+    <button id="settings-close">×</button>
+    <h2>詳細設定</h2>
+    <div class="settings-desc">
+      再生するアーヤの範囲と、再生方式を直接指定できます。「適用」を押すと、その内容で再生位置がリセットされます。
+    </div>
+
+    <div class="settings-group">
+      <label>開始アーヤ（この番号より前は再生しません）</label>
+      <div class="stepper">
+        <button class="step-btn" data-target="from" data-delta="-1">−</button>
+        <span class="stepper-val" id="from-val">1</span>
+        <button class="step-btn" data-target="from" data-delta="1">＋</button>
+      </div>
+    </div>
+
+    <div class="settings-group">
+      <label>終了アーヤ（通常再生の終点／逆行モードの起点）</label>
+      <div class="stepper">
+        <button class="step-btn" data-target="to" data-delta="-1">−</button>
+        <span class="stepper-val" id="to-val">110</span>
+        <button class="step-btn" data-target="to" data-delta="1">＋</button>
+      </div>
+    </div>
+
+    <div class="settings-group">
+      <label>再生方式</label>
+      <div class="mode-toggle-row">
+        <button class="mode-opt active" data-mode="normal">通常再生</button>
+        <button class="mode-opt" data-mode="reverse">逆行モード（末尾から積み上げ）</button>
+      </div>
+    </div>
+
+    <div id="settings-range-note">&nbsp;</div>
+
+    <div class="dl-btn-row">
+      <button class="dl-action primary" id="settings-apply">適用して再生位置をリセット</button>
+    </div>
+  </div>
+
+</div>
+
+<audio id="audio" preload="auto"></audio>
+
+<script>
+// ---------------------------------------------------------------------------
+// window.storage polyfill (IndexedDB-backed).
+// Inside a Claude.ai artifact, a real window.storage is already injected by the
+// host and this block does nothing. Outside Claude.ai (e.g. this file hosted
+// standalone / installed as a PWA on a phone), no such API exists, so this
+// polyfill provides the same get/set/delete/list interface backed by the
+// browser's IndexedDB, giving the same offline-download behavior anywhere.
+// ---------------------------------------------------------------------------
+(function(){
+  if(window.storage) return; // real host API already present, keep it
+  const DB_NAME = 'kahf-player-db';
+  const STORE = 'kv';
+  let dbPromise = null;
+
+  function openDB(){
+    if(dbPromise) return dbPromise;
+    dbPromise = new Promise(function(resolve, reject){
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = function(){
+        req.result.createObjectStore(STORE, { keyPath: 'key' });
+      };
+      req.onsuccess = function(){ resolve(req.result); };
+      req.onerror = function(){ reject(req.error); };
+    });
+    return dbPromise;
+  }
+
+  function tx(mode){
+    return openDB().then(function(db){ return db.transaction(STORE, mode).objectStore(STORE); });
+  }
+
+  window.storage = {
+    get: function(key){
+      return tx('readonly').then(function(store){
+        return new Promise(function(resolve, reject){
+          const r = store.get(key);
+          r.onsuccess = function(){
+            if(!r.result) reject(new Error('not found'));
+            else resolve({ key: key, value: r.result.value, shared: false });
+          };
+          r.onerror = function(){ reject(r.error); };
+        });
+      });
+    },
+    set: function(key, value){
+      return tx('readwrite').then(function(store){
+        return new Promise(function(resolve, reject){
+          const r = store.put({ key: key, value: value });
+          r.onsuccess = function(){ resolve({ key: key, value: value, shared: false }); };
+          r.onerror = function(){ reject(r.error); };
+        });
+      });
+    },
+    delete: function(key){
+      return tx('readwrite').then(function(store){
+        return new Promise(function(resolve, reject){
+          const r = store.delete(key);
+          r.onsuccess = function(){ resolve({ key: key, deleted: true, shared: false }); };
+          r.onerror = function(){ reject(r.error); };
+        });
+      });
+    },
+    list: function(prefix){
+      return tx('readonly').then(function(store){
+        return new Promise(function(resolve, reject){
+          const keys = [];
+          const r = store.openCursor();
+          r.onsuccess = function(){
+            const cursor = r.result;
+            if(cursor){
+              if(!prefix || String(cursor.key).indexOf(prefix) === 0) keys.push(cursor.key);
+              cursor.continue();
+            } else {
+              resolve({ keys: keys, prefix: prefix, shared: false });
+            }
+          };
+          r.onerror = function(){ reject(r.error); };
+        });
+      });
+    }
+  };
+})();
+
+// Register the service worker for offline app-shell loading when installed as a PWA.
+if('serviceWorker' in navigator){
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('sw.js').catch(function(){});
+  });
+}
+</script>
+
+<script>
+(function(){
+  const TOTAL = 110;
+  const SURAH = '018';
+  // Streaming source: Islamic Network CDN (CORS-enabled, used by alquran.cloud & many Quran apps).
+  // Global ayah number = (sum of ayahs in surahs 1-17 = 2140) + ayah-in-surah.
+  const GLOBAL_OFFSET = 2140;
+  const CDN_URL = 'https://cdn.islamic.network/quran/audio/128/ar.husary/';
+  const STORAGE_PREFIX = 'kahf-audio-018-';
+  const REPEAT_STAGES = [1, 2, 5, 10, Infinity];
+
+  const state = {
+    mode: 'normal',       // 'normal' | 'reverse'
+    currentAyah: 1,        // normal mode pointer
+    rangeStart: TOTAL,     // reverse mode: grows backward
+    rangeEnd: TOTAL,       // reverse mode: fixed at last ayah
+    seqIndex: 0,
+    displayAyah: 1,
+    repeatStageIndex: 0,          // index into REPEAT_STAGES; default = 1回 (no repeat, per-ayah / per-block)
+    repeatTarget: REPEAT_STAGES[0],
+    repeatDone: 0,
+    sectionRepeatStageIndex: 0,   // index into REPEAT_STAGES; default = 1回 (whole-section repeat)
+    sectionRepeatTarget: REPEAT_STAGES[0],
+    sectionRepeatDone: 0,
+    playing: false,
+    playingFromCache: false,
+    playFrom: 1,           // advanced setting: lower bound of the playback range
+    playTo: TOTAL           // advanced setting: upper bound of the playback range (reverse mode's anchor)
+  };
+
+  // ---------- offline download state ----------
+  let downloadedSet = new Set();   // ayah numbers persisted in window.storage
+  const blobCache = {};            // ayah -> object URL (resolved lazily, session only)
+  let downloading = false;
+  let downloadCancelled = false;
+
+  const audio = document.getElementById('audio');
+  const statusLineEl = document.getElementById('status-line');
+  const nowPlayingNumEl = document.getElementById('now-playing-num');
+  const nowPlayingRangeEl = document.getElementById('now-playing-range');
+  const textPanelEl = document.getElementById('text-panel');
+  const followBtn = document.getElementById('follow-btn');
+  const dotsWrap = document.getElementById('dots');
+  const repeatLabel = document.getElementById('repeat-label');
+  const sectionDotsWrap = document.getElementById('section-dots');
+  const sectionRepeatLabel = document.getElementById('section-repeat-label');
+  const playIndicator = document.getElementById('play-indicator');
+  const modeBtn = document.getElementById('mode-btn');
+  const modeBtnLabel = document.getElementById('mode-btn-label');
+  const ticksWrap = document.getElementById('ticks');
+  const toast = document.getElementById('toast');
+  const flash = document.getElementById('flash');
+  const flashIcon = document.getElementById('flash-icon');
+  const dlBtn = document.getElementById('dl-btn');
+  const dlBadge = document.getElementById('dl-badge');
+  const dlPanel = document.getElementById('dl-panel');
+  const dlCount = document.getElementById('dl-count');
+  const dlBarFill = document.getElementById('dl-bar-fill');
+  const dlCurrent = document.getElementById('dl-current');
+  const dlStartBtn = document.getElementById('dl-start');
+  const dlCancelBtn = document.getElementById('dl-cancel');
+  const dlClearBtn = document.getElementById('dl-clear');
+  const settingsPanel = document.getElementById('settings-panel');
+  const fromValEl = document.getElementById('from-val');
+  const toValEl = document.getElementById('to-val');
+  const modeOptEls = Array.prototype.slice.call(document.querySelectorAll('.mode-opt'));
+  const settingsRangeNote = document.getElementById('settings-range-note');
+
+  function pad3(n){ return String(n).padStart(3,'0'); }
+  function ayahUrl(n){ return CDN_URL + (GLOBAL_OFFSET + n) + '.mp3'; }
+  function storageKey(n){ return STORAGE_PREFIX + pad3(n); }
+
+  // ---------- offline storage helpers ----------
+  function base64ToBlob(base64, mime){
+    const chars = atob(base64);
+    const bytes = new Uint8Array(chars.length);
+    for(let i=0;i<chars.length;i++) bytes[i] = chars.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+  function blobToBase64(blob){
+    return new Promise(function(resolve, reject){
+      const reader = new FileReader();
+      reader.onloadend = function(){ resolve(reader.result.split(',')[1]); };
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function refreshDownloadedSet(){
+    try{
+      const res = await window.storage.list(STORAGE_PREFIX, false);
+      downloadedSet = new Set((res && res.keys ? res.keys : []).map(function(k){
+        return parseInt(k.slice(STORAGE_PREFIX.length), 10);
+      }));
+    } catch(e){
+      downloadedSet = new Set();
+    }
+    updateDownloadUI();
+  }
+
+  // Resolve a playable <audio> src for an ayah: prefer locally-stored (offline) copy.
+  async function resolvePlayableSrc(ayah){
+    if(downloadedSet.has(ayah)){
+      if(blobCache[ayah]) return { src: blobCache[ayah], cached: true };
+      try{
+        const rec = await window.storage.get(storageKey(ayah), false);
+        if(rec && rec.value){
+          const blob = base64ToBlob(rec.value, 'audio/mpeg');
+          const url = URL.createObjectURL(blob);
+          blobCache[ayah] = url;
+          return { src: url, cached: true };
+        }
+      } catch(e){ /* fall through to streaming */ }
+    }
+    return { src: ayahUrl(ayah), cached: false };
+  }
+
+  async function downloadOneAyah(ayah){
+    const res = await fetch(ayahUrl(ayah));
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    const blob = await res.blob();
+    const base64 = await blobToBase64(blob);
+    await window.storage.set(storageKey(ayah), base64, false);
+    downloadedSet.add(ayah);
+  }
+
+  async function downloadAll(){
+    if(downloading) return;
+    downloading = true;
+    downloadCancelled = false;
+    dlStartBtn.style.display = 'none';
+    dlCancelBtn.style.display = 'block';
+    for(let i=1;i<=TOTAL;i++){
+      if(downloadCancelled) break;
+      if(!downloadedSet.has(i)){
+        dlCurrent.textContent = i + ' 節目を保存中…';
+        try{
+          await downloadOneAyah(i);
+        } catch(e){
+          dlCurrent.textContent = i + ' 節目の保存に失敗しました（通信状況を確認して再試行してください）';
+          await new Promise(function(r){ setTimeout(r, 900); });
+        }
+        updateDownloadUI();
+        await new Promise(function(r){ setTimeout(r, 120); });
+      }
+    }
+    downloading = false;
+    dlStartBtn.style.display = 'block';
+    dlCancelBtn.style.display = 'none';
+    dlCurrent.textContent = downloadCancelled ? '保存を中断しました' : 'すべてのアーヤの保存が完了しました';
+    updateDownloadUI();
+  }
+
+  async function clearDownloads(){
+    if(downloading) downloadCancelled = true;
+    const items = Array.from(downloadedSet);
+    for(const ayah of items){
+      try{ await window.storage.delete(storageKey(ayah), false); } catch(e){}
+    }
+    downloadedSet.clear();
+    Object.keys(blobCache).forEach(function(k){ delete blobCache[k]; });
+    dlCurrent.textContent = '保存をすべて削除しました';
+    updateDownloadUI();
+  }
+
+  function updateDownloadUI(){
+    const n = downloadedSet.size;
+    dlCount.textContent = n;
+    dlBarFill.style.width = (n / TOTAL * 100) + '%';
+    if(n > 0){
+      dlBadge.style.display = 'block';
+      dlBadge.textContent = n >= TOTAL ? '✓' : n;
+      dlBadge.classList.toggle('full', n >= TOTAL);
+    } else {
+      dlBadge.style.display = 'none';
+    }
+  }
+
+  // ---------- ayah text: tajweed word-by-word + Japanese translation ----------
+  const ayahTextData = {};   // ayah -> { words:[{arabicHtml, gloss}], translationJa }
+  let textDataLoaded = false;
+  let lastRenderedAyah = null;
+
+  function escapeHtml(s){
+    return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  // Split an ayah's tajweed-tagged HTML into per-word chunks, splitting only on
+  // whitespace that is OUTSIDE a <tajweed ...>...</tajweed> tag (a naive split(/\s+/)
+  // would cut the space between "tajweed" and "class=" inside the tag itself).
+  function splitTajweedWords(html){
+    const words = [];
+    let current = '';
+    let inTag = false;
+    for(let i=0;i<html.length;i++){
+      const ch = html[i];
+      if(ch === '<'){ inTag = true; current += ch; continue; }
+      if(ch === '>'){ inTag = false; current += ch; continue; }
+      if(/\s/.test(ch) && !inTag){
+        if(current.trim() !== '') words.push(current);
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+    if(current.trim() !== '') words.push(current);
+    return words;
+  }
+
+  async function loadWordData(){
+    try{
+      let verses = [];
+      let page = 1;
+      while(true){
+        const res = await fetch('https://api.quran.com/api/v4/verses/by_chapter/18?language=en&word_translation_language=en&words=true&fields=text_uthmani_tajweed&per_page=200&page=' + page);
+        if(!res.ok) throw new Error('HTTP ' + res.status);
+        const json = await res.json();
+        verses = verses.concat(json.verses || []);
+        const totalPages = (json.pagination && json.pagination.total_pages) || 1;
+        if(page >= totalPages || verses.length >= TOTAL) break;
+        page++;
+      }
+      verses.forEach(function(v){
+        const ayahNum = parseInt(v.verse_key.split(':')[1], 10);
+        const tokens = splitTajweedWords(v.text_uthmani_tajweed || '');
+        const words = (v.words || [])
+          .filter(function(w){ return w.char_type_name !== 'end'; })
+          .map(function(w, idx){
+            return {
+              arabicHtml: tokens[idx] || w.text_uthmani || '',
+              gloss: (w.translation && w.translation.text) ? w.translation.text.replace(/<[^>]+>/g,'') : ''
+            };
+          });
+        ayahTextData[ayahNum] = ayahTextData[ayahNum] || {};
+        ayahTextData[ayahNum].words = words;
+      });
+    } catch(e){ /* leave words undefined; render will show a note */ }
+  }
+
+  async function loadJapaneseTranslation(){
+    try{
+      const res = await fetch('https://quranenc.com/api/v1/translation/sura/japanese_saeedsato/18');
+      if(!res.ok) throw new Error('HTTP ' + res.status);
+      const json = await res.json();
+      const list = Array.isArray(json) ? json : (json.result || []);
+      list.forEach(function(item){
+        const ayahNum = parseInt(item.aya, 10);
+        ayahTextData[ayahNum] = ayahTextData[ayahNum] || {};
+        ayahTextData[ayahNum].translationJa = (item.translation || '').replace(/<[^>]+>/g,'').trim();
+      });
+    } catch(e){ /* leave translationJa undefined */ }
+  }
+
+  async function loadAyahTexts(){
+    await Promise.all([ loadWordData(), loadJapaneseTranslation() ]);
+    textDataLoaded = true;
+    buildSurahView();
+    highlightAyah(state.displayAyah, false);
+  }
+
+  // Build the whole surah once as a scrollable list of ayah blocks; playback only
+  // toggles a 'current' class + auto-scroll afterwards (no per-ayah re-render).
+  const ayahBlockEls = {};
+  function buildSurahView(){
+    let hasAny = false;
+    const html = [];
+    for(let n=1; n<=TOTAL; n++){
+      const data = ayahTextData[n];
+      if(!data || !data.words){ continue; }
+      hasAny = true;
+      const wordsHtml = data.words.map(function(w){
+        return '<span class="word-block"><span class="word-ar">' + w.arabicHtml + '</span><span class="word-en">' + escapeHtml(w.gloss) + '</span></span>';
+      }).join('');
+      const jaHtml = data.translationJa
+        ? '<div class="translation-ja"><div class="ja-label">日本語訳 · サイード佐藤</div><p>' + escapeHtml(data.translationJa) + '</p></div>'
+        : '';
+      html.push(
+        '<div class="ayah-block" data-ayah="' + n + '">' +
+          '<span class="ayah-num-badge">18:' + n + '</span>' +
+          '<div class="arabic-words">' + wordsHtml + '</div>' +
+          jaHtml +
+        '</div>'
+      );
+    }
+    if(!hasAny){
+      textPanelEl.innerHTML = '<span class="text-note">' + (textDataLoaded ? 'テキストを読み込めませんでした' : '読み込み中…') + '</span>';
+      return;
+    }
+    textPanelEl.innerHTML = html.join('');
+    Object.keys(ayahBlockEls).forEach(function(k){ delete ayahBlockEls[k]; });
+    textPanelEl.querySelectorAll('.ayah-block').forEach(function(el){
+      ayahBlockEls[el.dataset.ayah] = el;
+    });
+  }
+
+  // ---------- scroll-follow: keep the currently sounding ayah in view, unless the
+  // person has manually scrolled away to browse (then show a "戻る" button instead) ----------
+  let autoFollow = true;
+  let programmaticScroll = false;
+  let programmaticScrollTimer = null;
+  let currentHighlightAyah = null;
+  const supportsScrollEnd = 'onscrollend' in window;
+
+  function highlightAyah(ayah, userInitiated){
+    if(ayah === currentHighlightAyah){
+      if(userInitiated && !autoFollow){ autoFollow = true; updateFollowBtn(); scrollToCurrent(true); }
+      return;
+    }
+    const prevEl = ayahBlockEls[currentHighlightAyah];
+    if(prevEl) prevEl.classList.remove('current');
+    currentHighlightAyah = ayah;
+    const el = ayahBlockEls[ayah];
+    if(el) el.classList.add('current');
+    if(userInitiated) autoFollow = true;
+    if(autoFollow) scrollToCurrent(true);
+    updateFollowBtn();
+  }
+
+  function scrollToCurrent(smooth){
+    const el = ayahBlockEls[currentHighlightAyah];
+    if(!el) return;
+    programmaticScroll = true;
+    el.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+    clearTimeout(programmaticScrollTimer);
+    // Fallback in case 'scrollend' isn't supported (or never fires, e.g. zero-distance scroll):
+    // give a smooth scroll generous time to finish before trusting further scroll events again.
+    programmaticScrollTimer = setTimeout(function(){ programmaticScroll = false; }, 1200);
+  }
+
+  function updateFollowBtn(){
+    followBtn.classList.toggle('show', !autoFollow);
+  }
+
+  if(supportsScrollEnd){
+    textPanelEl.addEventListener('scrollend', function(){
+      clearTimeout(programmaticScrollTimer);
+      programmaticScroll = false;
+    });
+  }
+
+  textPanelEl.addEventListener('scroll', function(){
+    if(programmaticScroll) return;
+    if(autoFollow){ autoFollow = false; updateFollowBtn(); }
+  });
+
+  followBtn.addEventListener('click', function(){
+    autoFollow = true;
+    updateFollowBtn();
+    scrollToCurrent(true);
+  });
+
+  // Tapping an ayah block (normal mode only) jumps playback there and resumes auto-follow.
+  textPanelEl.addEventListener('click', function(e){
+    const block = e.target.closest('.ayah-block');
+    if(!block || state.mode !== 'normal') return;
+    const n = parseInt(block.dataset.ayah, 10);
+    state.repeatDone = 0;
+    state.currentAyah = n;
+    state.playing = true;
+    autoFollow = true;
+    updateFollowBtn();
+    playCurrentUnit();
+  });
+
+  // build tick bar once
+  const tickEls = [];
+  for(let i=1;i<=TOTAL;i++){
+    const d = document.createElement('div');
+    d.className = 'tick';
+    ticksWrap.appendChild(d);
+    tickEls.push(d);
+  }
+
+  function currentSequence(){
+    if(state.mode === 'normal') return [state.currentAyah];
+    const seq = [];
+    for(let i = state.rangeStart; i <= state.rangeEnd; i++) seq.push(i);
+    return seq;
+  }
+
+  function playCurrentUnit(){
+    state.seqIndex = 0;
+    playNextInSeq();
+  }
+
+  let playToken = 0; // guards against out-of-order async resolution after rapid gestures
+
+  function playNextInSeq(){
+    const seq = currentSequence();
+    if(state.seqIndex >= seq.length){
+      state.repeatDone++;
+      if(state.repeatDone >= state.repeatTarget){
+        advanceUnit();
+      } else {
+        state.seqIndex = 0;
+        playNextInSeq();
+      }
+      updateUI();
+      return;
+    }
+    const ayah = seq[state.seqIndex];
+    state.displayAyah = ayah;
+    updateUI();
+    const myToken = ++playToken;
+    resolvePlayableSrc(ayah).then(function(result){
+      if(myToken !== playToken || !state.playing) return; // stale / superseded
+      state.playingFromCache = result.cached;
+      audio.src = result.src;
+      audio.play().catch(function(){});
+      updateUI();
+    });
+  }
+
+  function advanceUnit(){
+    state.repeatDone = 0;
+    if(state.mode === 'normal'){
+      if(state.currentAyah < state.playTo){
+        state.currentAyah++;
+      } else if(state.sectionRepeatDone + 1 < state.sectionRepeatTarget){
+        state.sectionRepeatDone++;
+        state.currentAyah = state.playFrom;
+      } else {
+        pausePlayback(); return;
+      }
+    } else {
+      if(state.rangeStart > state.playFrom){
+        state.rangeStart--;
+      } else if(state.sectionRepeatDone + 1 < state.sectionRepeatTarget){
+        state.sectionRepeatDone++;
+        state.rangeStart = state.rangeEnd;
+      } else {
+        pausePlayback(); return;
+      }
+    }
+    if(state.playing) playCurrentUnit(); else updateUI();
+  }
+
+  function manualNext(){
+    state.repeatDone = 0;
+    if(state.mode === 'normal'){
+      state.currentAyah = Math.min(state.playTo, state.currentAyah + 1);
+    } else {
+      state.rangeStart = Math.max(state.playFrom, state.rangeStart - 1);
+    }
+    restart();
+  }
+
+  function manualPrev(){
+    state.repeatDone = 0;
+    if(state.mode === 'normal'){
+      state.currentAyah = Math.max(state.playFrom, state.currentAyah - 1);
+    } else {
+      state.rangeStart = Math.min(state.rangeEnd, state.rangeStart + 1);
+    }
+    restart();
+  }
+
+  function restart(){
+    if(state.playing){ playCurrentUnit(); }
+    else { state.displayAyah = state.mode === 'normal' ? state.currentAyah : state.rangeStart; updateUI(); }
+  }
+
+  function togglePlay(){
+    state.playing = !state.playing;
+    if(state.playing){ playCurrentUnit(); }
+    else { audio.pause(); updateUI(); }
+  }
+
+  function pausePlayback(){
+    state.playing = false;
+    audio.pause();
+    updateUI();
+    showToast('スーラの再生が終わりました');
+  }
+
+  function changeRepeat(delta){
+    state.repeatStageIndex = Math.min(REPEAT_STAGES.length - 1, Math.max(0, state.repeatStageIndex + delta));
+    state.repeatTarget = REPEAT_STAGES[state.repeatStageIndex];
+    updateUI();
+    showToast('リピート ' + (isFinite(state.repeatTarget) ? state.repeatTarget + '回' : '無限'));
+  }
+
+  function cycleAyahRepeat(){
+    state.repeatStageIndex = (state.repeatStageIndex + 1) % REPEAT_STAGES.length;
+    state.repeatTarget = REPEAT_STAGES[state.repeatStageIndex];
+    state.repeatDone = 0;
+    updateUI();
+    showToast('アーヤリピート ' + (isFinite(state.repeatTarget) ? state.repeatTarget + '回' : '無限'));
+  }
+
+  function toggleMode(){
+    state.playing = false;
+    audio.pause();
+    state.repeatDone = 0;
+    state.sectionRepeatDone = 0;
+    state.mode = state.mode === 'normal' ? 'reverse' : 'normal';
+    if(state.mode === 'reverse'){
+      state.rangeStart = state.playTo; state.rangeEnd = state.playTo;
+      state.displayAyah = state.playTo;
+    } else {
+      state.currentAyah = state.playFrom;
+      state.displayAyah = state.playFrom;
+    }
+    updateUI();
+  }
+
+  function cycleSectionRepeat(){
+    state.sectionRepeatStageIndex = (state.sectionRepeatStageIndex + 1) % REPEAT_STAGES.length;
+    state.sectionRepeatTarget = REPEAT_STAGES[state.sectionRepeatStageIndex];
+    state.sectionRepeatDone = 0;
+    updateUI();
+    showToast('区間リピート ' + (isFinite(state.sectionRepeatTarget) ? state.sectionRepeatTarget + '回' : '無限'));
+  }
+
+  // ---------- advanced settings (custom playback range + mode) ----------
+  let settingsTemp = { from: 1, to: TOTAL, mode: 'normal' };
+
+  function openSettings(){
+    settingsTemp.from = state.playFrom;
+    settingsTemp.to = state.playTo;
+    settingsTemp.mode = state.mode;
+    renderSettingsPanel();
+    settingsPanel.classList.add('show');
+  }
+
+  function renderSettingsPanel(){
+    fromValEl.textContent = settingsTemp.from;
+    toValEl.textContent = settingsTemp.to;
+    modeOptEls.forEach(function(btn){ btn.classList.toggle('active', btn.dataset.mode === settingsTemp.mode); });
+    const count = settingsTemp.to - settingsTemp.from + 1;
+    settingsRangeNote.innerHTML = settingsTemp.mode === 'reverse'
+      ? '<b>' + settingsTemp.to + '</b> 節目から始めて <b>' + settingsTemp.from + '</b> 節目まで、末尾から遡りながら積み上げ再生します（全' + count + '節）。'
+      : '<b>' + settingsTemp.from + '</b> 節目から <b>' + settingsTemp.to + '</b> 節目まで順に再生します（全' + count + '節）。';
+  }
+
+  function stepSetting(target, delta){
+    if(target === 'from'){
+      settingsTemp.from = Math.min(settingsTemp.to, Math.max(1, settingsTemp.from + delta));
+    } else {
+      settingsTemp.to = Math.max(settingsTemp.from, Math.min(TOTAL, settingsTemp.to + delta));
+    }
+    renderSettingsPanel();
+  }
+
+  function applySettings(){
+    state.playFrom = settingsTemp.from;
+    state.playTo = settingsTemp.to;
+    state.mode = settingsTemp.mode;
+    state.playing = false;
+    audio.pause();
+    state.repeatDone = 0;
+    state.sectionRepeatDone = 0;
+    if(state.mode === 'normal'){
+      state.currentAyah = state.playFrom;
+      state.displayAyah = state.playFrom;
+    } else {
+      state.rangeEnd = state.playTo;
+      state.rangeStart = state.playTo;
+      state.displayAyah = state.playTo;
+    }
+    settingsPanel.classList.remove('show');
+    updateUI();
+    showToast('設定を適用しました');
+  }
+
+  audio.addEventListener('ended', function(){
+    if(!state.playing) return;
+    state.seqIndex++;
+    playNextInSeq();
+  });
+
+  // ---------- UI update ----------
+  function updateUI(){
+    // ref line + word text: reflect the ayah actually sounding (falls back to pointer when idle)
+    const shownAyah = state.displayAyah || (state.mode === 'normal' ? state.currentAyah : state.rangeStart);
+    nowPlayingNumEl.textContent = shownAyah;
+
+    const offlineTag = (state.playing && state.playingFromCache) ? ' <span class="chip">● オフライン</span>' : '';
+    if(state.mode === 'normal'){
+      nowPlayingRangeEl.innerHTML = '&nbsp;';
+      statusLineEl.innerHTML = '18:' + state.currentAyah + ' · <b>通常再生</b>' + offlineTag;
+    } else {
+      const count = state.rangeEnd - state.rangeStart + 1;
+      nowPlayingRangeEl.innerHTML = count > 1
+        ? '範囲 ' + state.rangeStart + '〜' + state.rangeEnd + ' 節中の <b>' + shownAyah + '</b> 節目'
+        : '&nbsp;';
+      statusLineEl.innerHTML = '<b>逆行モード</b> ' + state.rangeStart + '〜' + state.rangeEnd + offlineTag;
+    }
+    highlightAyah(shownAyah, false);
+
+    // repeat dots (or an infinity glyph when the stage is 無限)
+    dotsWrap.innerHTML = '';
+    if(isFinite(state.repeatTarget)){
+      for(let i=0;i<state.repeatTarget;i++){
+        const d = document.createElement('div');
+        d.className = 'rdot' + (i < state.repeatDone ? ' done' : '');
+        dotsWrap.appendChild(d);
+      }
+      repeatLabel.textContent = state.repeatDone + '/' + state.repeatTarget;
+    } else {
+      dotsWrap.innerHTML = '<span class="rdot-infinity">∞</span>';
+      repeatLabel.textContent = state.repeatDone + '回 / 無限';
+    }
+
+    // section (whole range) repeat dots
+    sectionDotsWrap.innerHTML = '';
+    if(isFinite(state.sectionRepeatTarget)){
+      for(let i=0;i<state.sectionRepeatTarget;i++){
+        const d = document.createElement('div');
+        d.className = 'rdot section' + (i < state.sectionRepeatDone ? ' done' : '');
+        sectionDotsWrap.appendChild(d);
+      }
+      sectionRepeatLabel.textContent = state.sectionRepeatDone + '/' + state.sectionRepeatTarget;
+    } else {
+      sectionDotsWrap.innerHTML = '<span class="rdot-infinity section">∞</span>';
+      sectionRepeatLabel.textContent = state.sectionRepeatDone + '回 / 無限';
+    }
+
+    // play indicator
+    playIndicator.classList.toggle('playing', state.playing);
+    document.getElementById('play-icon').innerHTML = state.playing
+      ? '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>'
+      : '<path d="M8 5v14l11-7z"/>';
+
+    // mode button
+    modeBtn.classList.toggle('active', state.mode === 'reverse');
+    modeBtnLabel.textContent = state.mode === 'reverse' ? '逆行モード' : '通常再生';
+
+    // ticks
+    const activeAyah = state.mode === 'normal' ? state.currentAyah : null;
+    const rs = state.rangeStart, re = state.rangeEnd;
+    tickEls.forEach(function(el, idx){
+      const n = idx + 1;
+      el.classList.remove('in-range','current');
+      el.classList.toggle('out-of-scope', n < state.playFrom || n > state.playTo);
+      if(state.mode === 'normal'){
+        if(n === activeAyah) el.classList.add('current');
+      } else {
+        if(n >= rs && n <= re) el.classList.add('in-range');
+        if(n === state.displayAyah) el.classList.add('current');
+      }
+    });
+  }
+
+  function showToast(msg){
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(function(){ toast.classList.remove('show'); }, 1800);
+  }
+
+  const ICONS = {
+    left:  'M15 6l-6 6 6 6V6z',
+    right: 'M9 6l6 6-6 6V6z',
+    up:    'M12 5l7 7h-4v7h-6v-7H5l7-7z',
+    down:  'M12 19l-7-7h4V5h6v7h4l-7 7z',
+    tap:   'M12 2a10 10 0 1 0 .001 20.001A10 10 0 0 0 12 2zm0 4a6 6 0 1 1-.001 12.001A6 6 0 0 1 12 6z',
+    long:  'M12 2a10 10 0 1 0 .001 20.001A10 10 0 0 0 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z'
+  };
+  function flashGesture(type){
+    flashIcon.innerHTML = '<path d="' + ICONS[type] + '"/>';
+    flash.classList.remove('show');
+    void flash.offsetWidth;
+    flash.classList.add('show');
+  }
+
+  // ---------- gesture handling ----------
+  const stage = document.getElementById('app');
+  let pStart = null;
+  let longPressTimer = null;
+  let longPressFired = false;
+
+  function isControl(target){
+    return target.closest('#toolbar') || target.closest('#overlay') || target.closest('#dl-panel') || target.closest('#settings-panel') || target.closest('#text-panel') || target.closest('#follow-btn') || target.closest('.repeat-btn');
+  }
+
+  stage.addEventListener('pointerdown', function(e){
+    if(isControl(e.target)) return;
+    pStart = { x: e.clientX, y: e.clientY };
+    longPressFired = false;
+    longPressTimer = setTimeout(function(){
+      longPressFired = true;
+      cycleSectionRepeat();
+      flashGesture('long');
+    }, 550);
+  });
+
+  stage.addEventListener('pointermove', function(e){
+    if(!pStart) return;
+    const dx = e.clientX - pStart.x, dy = e.clientY - pStart.y;
+    if(Math.abs(dx) > 15 || Math.abs(dy) > 15){ clearTimeout(longPressTimer); }
+  });
+
+  stage.addEventListener('pointerup', function(e){
+    clearTimeout(longPressTimer);
+    if(!pStart) return;
+    if(longPressFired){ pStart = null; return; }
+    if(isControl(e.target)){ pStart = null; return; }
+    const dx = e.clientX - pStart.x, dy = e.clientY - pStart.y;
+    const adx = Math.abs(dx), ady = Math.abs(dy);
+    const THRESH = 45;
+    if(adx < THRESH && ady < THRESH){
+      togglePlay();
+      flashGesture('tap');
+    } else if(adx > ady){
+      if(dx < 0){ manualNext(); flashGesture('left'); }
+      else { manualPrev(); flashGesture('right'); }
+    } else {
+      if(dy < 0){ changeRepeat(1); flashGesture('up'); }
+      else { changeRepeat(-1); flashGesture('down'); }
+    }
+    pStart = null;
+  });
+
+  stage.addEventListener('pointercancel', function(){ clearTimeout(longPressTimer); pStart = null; });
+
+  // ---------- toolbar ----------
+  document.getElementById('mode-btn').addEventListener('click', toggleMode);
+  document.getElementById('info-btn').addEventListener('click', function(){
+    document.getElementById('overlay').style.display = 'flex';
+  });
+  document.getElementById('start-btn').addEventListener('click', function(){
+    document.getElementById('overlay').style.display = 'none';
+  });
+
+  dlBtn.addEventListener('click', function(){ dlPanel.classList.add('show'); });
+  document.getElementById('dl-close').addEventListener('click', function(){ dlPanel.classList.remove('show'); });
+  dlStartBtn.addEventListener('click', downloadAll);
+  dlCancelBtn.addEventListener('click', function(){ downloadCancelled = true; });
+  dlClearBtn.addEventListener('click', function(){
+    if(confirm('保存済みのアーヤをすべて削除しますか？')) clearDownloads();
+  });
+
+  document.getElementById('settings-btn').addEventListener('click', openSettings);
+  document.getElementById('settings-close').addEventListener('click', function(){ settingsPanel.classList.remove('show'); });
+  document.getElementById('settings-apply').addEventListener('click', applySettings);
+  document.querySelectorAll('.step-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      stepSetting(btn.dataset.target, parseInt(btn.dataset.delta, 10));
+    });
+  });
+  modeOptEls.forEach(function(btn){
+    btn.addEventListener('click', function(){
+      settingsTemp.mode = btn.dataset.mode;
+      renderSettingsPanel();
+    });
+  });
+
+  document.getElementById('ayah-repeat-btn').addEventListener('click', cycleAyahRepeat);
+  document.getElementById('section-repeat-btn').addEventListener('click', cycleSectionRepeat);
+
+  updateUI();
+  refreshDownloadedSet();
+  loadAyahTexts();
+})();
+</script>
+</body>
+</html>
